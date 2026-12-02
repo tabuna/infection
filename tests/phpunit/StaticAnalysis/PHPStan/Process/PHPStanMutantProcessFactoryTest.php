@@ -46,6 +46,7 @@ use Infection\Testing\MutatorName;
 use Infection\Tests\Mutant\MutantBuilder;
 use PhpParser\Node\Stmt\Nop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -54,6 +55,40 @@ use Symfony\Component\Filesystem\Filesystem;
 #[CoversClass(PHPStanMutantProcessFactory::class)]
 final class PHPStanMutantProcessFactoryTest extends TestCase
 {
+    private const MUTANT_CONFIG_PATH = '/tmp/phpstan.565801bf1b0f336a3724cf457c3f67949a55d1dd070d464ba8f76272ee0486a9.infection.neon';
+
+    #[DataProvider('provideConfigurationStates')]
+    public function test_it_reuses_the_mutant_configuration_when_the_file_exists(bool $exists, int $writes): void
+    {
+        $filesystem = $this->createMock(Filesystem::class);
+        $filesystem->expects($this->once())->method('exists')->with(self::MUTANT_CONFIG_PATH)->willReturn($exists);
+        $filesystem->expects($this->exactly($writes))->method('dumpFile')->with(self::MUTANT_CONFIG_PATH);
+
+        $commandLineBuilder = $this->createStub(CommandLineBuilder::class);
+        $commandLineBuilder->method('build')->willReturn(['/usr/bin/php', '/path/to/phpstan']);
+
+        $factory = new PHPStanMutantProcessFactory(
+            $filesystem,
+            $this->createStub(PHPStanMutantExecutionResultFactory::class),
+            '/path/to/phpstan-config-folder',
+            '/path/to/phpstan',
+            $commandLineBuilder,
+            100.0,
+            '/tmp',
+            [],
+        );
+
+        $factory->create(MutantBuilder::withMinimalTestData()->build());
+        $factory->create(MutantBuilder::withCompleteTestData()->build());
+    }
+
+    public static function provideConfigurationStates(): iterable
+    {
+        yield 'configuration still exists' => [true, 1];
+
+        yield 'configuration was removed' => [false, 2];
+    }
+
     public function test_it_creates_a_process_with_timeout(): void
     {
         $mutant = MutantBuilder::materialize(
@@ -105,7 +140,7 @@ final class PHPStanMutantProcessFactoryTest extends TestCase
             ->with('/path/to/phpstan', [], [
                 "--tmp-file=$mutantFilePath",
                 "--instead-of=$originalFilePath",
-                '--configuration=/tmp/phpstan.83a21d5b6b2410a132e35273b02a3424.infection.neon',
+                '--configuration=' . self::MUTANT_CONFIG_PATH,
                 '--error-format=json',
                 '--no-progress',
                 '-vv',
@@ -118,7 +153,7 @@ final class PHPStanMutantProcessFactoryTest extends TestCase
         $filesystem->expects($this->once())
             ->method('dumpFile')
             ->with(
-                '/tmp/phpstan.83a21d5b6b2410a132e35273b02a3424.infection.neon',
+                self::MUTANT_CONFIG_PATH,
                 <<<NEON
                         includes:
                             - /path/to/phpstan-config-folder
@@ -202,7 +237,7 @@ final class PHPStanMutantProcessFactoryTest extends TestCase
             ->with('/path/to/phpstan', [], [
                 "--tmp-file=$mutantFilePath",
                 "--instead-of=$originalFilePath",
-                '--configuration=/tmp/phpstan.83a21d5b6b2410a132e35273b02a3424.infection.neon',
+                '--configuration=' . self::MUTANT_CONFIG_PATH,
                 '--error-format=json',
                 '--no-progress',
                 '-vv',
@@ -216,7 +251,7 @@ final class PHPStanMutantProcessFactoryTest extends TestCase
         $filesystem->expects($this->once())
             ->method('dumpFile')
             ->with(
-                '/tmp/phpstan.83a21d5b6b2410a132e35273b02a3424.infection.neon',
+                self::MUTANT_CONFIG_PATH,
                 <<<NEON
                         includes:
                             - /path/to/phpstan-config-folder
@@ -300,7 +335,7 @@ final class PHPStanMutantProcessFactoryTest extends TestCase
             ->with('/path/to/phpstan', [], [
                 "--tmp-file=$mutantFilePath",
                 "--instead-of=$originalFilePath",
-                '--configuration=/tmp/phpstan.83a21d5b6b2410a132e35273b02a3424.infection.neon',
+                '--configuration=' . self::MUTANT_CONFIG_PATH,
                 '--error-format=json',
                 '--no-progress',
                 '-vv',
